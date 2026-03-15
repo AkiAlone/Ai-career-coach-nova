@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>AI Career Coach – Powered by Amazon Nova</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+
+        body{
+        background:#f4f7fb;
+        font-family:Arial, sans-serif;
+        }
+
+        .ai-box h3{
+margin-top:15px;
+}
+
+.ai-box ul{
+padding-left:20px;
+}
+
+        .spinner{
+        display:none;
+        }
+
+    </style>
+
+</head>
+
+<body class="container mt-4">
+
+<h2 class="text-center mb-4">
+    AI Career Coach Agent
+    <br>
+    <small class="text-muted">Powered by Amazon Nova</small>
+</h2>
+
+<!-- EXPLAIN TOPIC -->
+
+<div class="card p-3 mb-4">
+
+    <h4>Explain Topic</h4>
+
+    <input id="topic" class="form-control mb-2" placeholder="Enter topic">
+
+    <button class="btn btn-primary w-100" onclick="explainTopic()">Explain</button>
+
+    <div class="text-center mt-2 spinner" id="explainLoader">
+        <div class="spinner-border"></div>
+    </div>
+
+    <div id="explainResult" class="ai-box"></div>
+
+</div>
+
+<!-- MOCK INTERVIEW -->
+
+<div class="card p-3 mb-4">
+
+    <h4>Mock Interview Questions</h4>
+
+    <input id="role" class="form-control mb-2" placeholder="Role">
+
+    <input id="experience" class="form-control mb-2" placeholder="Experience">
+
+    <input id="techStack" class="form-control mb-2" placeholder="Tech Stack">
+
+    <button class="btn btn-success w-100" onclick="generateInterview()">Generate Questions</button>
+
+    <div class="text-center mt-2 spinner" id="interviewLoader">
+        <div class="spinner-border"></div>
+    </div>
+
+    <div id="interviewResult" class="ai-box"></div>
+
+</div>
+
+<!-- ANSWER EVALUATOR -->
+
+<div class="card p-3 mb-4">
+
+    <h4>AI Interview Answer Evaluator</h4>
+
+    <div id="questionCounter" class="mb-2 text-muted fw-bold"></div>
+
+    <input id="evalQuestion" class="form-control mb-2" placeholder="Interview Question" readonly>
+
+    <textarea id="evalAnswer" class="form-control mb-2" rows="5" placeholder="Your Answer"></textarea>
+
+    <button id="voiceBtn" class="btn btn-secondary w-100 mb-2" onclick="toggleVoice()">
+        🎤 Speak Answer
+    </button>
+
+    <button class="btn btn-danger w-100 mb-2" onclick="evaluateAnswer()">Evaluate Answer</button>
+
+    <div class="d-flex gap-2 mb-2">
+        <button class="btn btn-outline-primary w-50" onclick="previousQuestion()">⬅ Previous</button>
+        <button class="btn btn-primary w-50" onclick="nextQuestion()">Next ➜</button>
+    </div>
+
+    <button class="btn btn-dark w-100" onclick="endInterview()">🏁 End Interview & Generate Scorecard</button>
+
+    <div class="text-center mt-2 spinner" id="evalLoader">
+        <div class="spinner-border"></div>
+    </div>
+
+    <div id="evalResult" class="ai-box"></div>
+
+</div>
+
+
+<div class="card p-3 mb-4">
+
+    <h4>AI Interview Scorecard</h4>
+
+    <div class="text-center mt-2 spinner" id="summaryLoader">
+        <div class="spinner-border"></div>
+    </div>
+
+    <div id="summaryResult" class="ai-box"></div>
+
+</div>
+
+<!-- CAREER PLAN -->
+
+<div class="card p-3 mb-4">
+
+    <h4>30-Day Career Plan</h4>
+
+    <input id="targetRole" class="form-control mb-2" placeholder="Target Role">
+
+    <input id="targetCompany" class="form-control mb-2" placeholder="Target Company">
+
+    <input id="careerExperience" class="form-control mb-2" placeholder="Experience">
+
+    <input id="careerTechStack" class="form-control mb-2" placeholder="Tech Stack">
+
+    <button class="btn btn-warning w-100" onclick="generatePlan()">Generate Plan</button>
+
+    <div class="text-center mt-2 spinner" id="planLoader">
+        <div class="spinner-border"></div>
+    </div>
+
+    <div id="planResult" class="ai-box"></div>
+
+</div>
+
+<script>
+
+    let questionsList = [];
+let currentQuestionIndex = 0;
+let answers = [];
+let recognition = null;
+let isRecording = false;
+
+
+    function validate(value,message,element){
+
+    if(!value || value.trim()===""){
+    document.getElementById(element).innerHTML=
+    "<div class='alert alert-warning'>"+message+"</div>"
+    return false
+    }
+
+    return true
+    }
+
+
+
+    async function explainTopic() {
+    let topic = document.getElementById("topic").value;
+
+    if (!validate(topic, "Please enter a topic", "explainResult")) return;
+
+    document.getElementById("explainLoader").style.display = "block";
+    document.getElementById("explainResult").innerHTML = "";
+
+    try {
+        let response = await fetch("/ai/explain", {
+            method: "POST",
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ topic: topic })
+        });
+
+        let data = await response.text();
+
+        data = data.replace(/```json/g, "").replace(/```/g, "");
+
+        document.getElementById("explainLoader").style.display = "none";
+        document.getElementById("explainResult").innerHTML = marked.parse(data);
+
+    } catch (error) {
+        document.getElementById("explainLoader").style.display = "none";
+        document.getElementById("explainResult").innerHTML =
+            "<div class='alert alert-danger'>Failed to explain topic. Please try again.</div>";
+        console.error(error);
+    }
+}
+
+
+
+    async function generateInterview() {
+    let role = document.getElementById("role").value;
+    let experience = document.getElementById("experience").value;
+    let techStack = document.getElementById("techStack").value;
+
+    if (!role || role.trim() === "") {
+        document.getElementById("interviewResult").innerHTML =
+            "<div class='alert alert-warning'>Please enter role.</div>";
+        return;
+    }
+
+    document.getElementById("interviewLoader").style.display = "block";
+    document.getElementById("interviewResult").innerHTML = "";
+
+    try {
+        let response = await fetch("/ai/interview", {
+            method: "POST",
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                role: role,
+                experience: experience,
+                techStack: techStack
+            })
+        });
+
+        let data = await response.text();
+
+        data = data.replace(/```json/g, "").replace(/```/g, "").trim();
+
+        let json = JSON.parse(data);
+
+        questionsList = json.questions || [];
+        currentQuestionIndex = 0;
+        answers = new Array(questionsList.length).fill("");
+
+        let html = "<h6>Generated Questions</h6><ol>";
+
+        questionsList.forEach(q => {
+            html += `
+                <li>
+                    <b>${q.topic}</b><br>
+                    ${q.question}
+                </li><br>`;
+        });
+
+        html += "</ol>";
+
+        document.getElementById("interviewLoader").style.display = "none";
+        document.getElementById("interviewResult").innerHTML = html;
+
+        if (questionsList.length > 0) {
+            loadQuestion();
+        } else {
+            document.getElementById("evalQuestion").value = "";
+            document.getElementById("questionCounter").innerHTML = "";
+        }
+
+    } catch (error) {
+        document.getElementById("interviewLoader").style.display = "none";
+        document.getElementById("interviewResult").innerHTML =
+            "<div class='alert alert-danger'>Failed to generate interview questions. Please try again.</div>";
+        console.error(error);
+    }
+}
+
+
+
+    async function evaluateAnswer() {
+    let question = document.getElementById("evalQuestion").value;
+    let answer = document.getElementById("evalAnswer").value;
+
+    if (!question || question.trim() === "") {
+        document.getElementById("evalResult").innerHTML =
+            "<div class='alert alert-warning'>Please generate interview questions first.</div>";
+        return;
+    }
+
+    if (!answer || answer.trim().length < 15) {
+        document.getElementById("evalResult").innerHTML =
+            "<div class='alert alert-warning'>Please provide a more detailed answer (minimum 15 characters).</div>";
+        return;
+    }
+
+    answers[currentQuestionIndex] = answer;
+
+    document.getElementById("evalLoader").style.display = "block";
+    document.getElementById("evalResult").innerHTML = "";
+
+    try {
+        let response = await fetch("/ai/evaluate-answer", {
+            method: "POST",
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                question: question,
+                answer: answer
+            })
+        });
+
+        let data = await response.text();
+
+        data = data.replace(/```json/g, "").replace(/```/g, "").trim();
+
+        document.getElementById("evalLoader").style.display = "none";
+        document.getElementById("evalResult").innerHTML = marked.parse(data);
+
+    } catch (error) {
+        document.getElementById("evalLoader").style.display = "none";
+        document.getElementById("evalResult").innerHTML =
+            "<div class='alert alert-danger'>Failed to evaluate answer. Please try again.</div>";
+        console.error(error);
+    }
+}
+
+    function nextQuestion(){
+
+if(questionsList.length === 0){
+alert("Please generate interview questions first.")
+return
+}
+
+answers[currentQuestionIndex] = document.getElementById("evalAnswer").value
+
+if(currentQuestionIndex < questionsList.length - 1){
+
+currentQuestionIndex++
+loadQuestion()
+
+}else{
+
+alert("This is the last question.")
+
+}
+
+}
+
+function previousQuestion(){
+
+if(questionsList.length === 0){
+alert("Please generate interview questions first.")
+return
+}
+
+answers[currentQuestionIndex] = document.getElementById("evalAnswer").value
+
+if(currentQuestionIndex > 0){
+
+currentQuestionIndex--
+loadQuestion()
+
+}else{
+
+alert("This is the first question.")
+
+}
+
+}
+
+
+    function loadQuestion(){
+
+if(questionsList.length === 0) return
+
+let q = questionsList[currentQuestionIndex].question
+
+document.getElementById("evalQuestion").value = q
+document.getElementById("evalAnswer").value = answers[currentQuestionIndex] || ""
+document.getElementById("evalResult").innerHTML = ""
+
+document.getElementById("questionCounter").innerHTML =
+"Question " + (currentQuestionIndex + 1) + " / " + questionsList.length
+
+}
+
+async function endInterview(){
+
+if(questionsList.length === 0){
+document.getElementById("summaryResult").innerHTML =
+"<div class='alert alert-warning'>Please generate interview questions first.</div>"
+return
+}
+
+answers[currentQuestionIndex] = document.getElementById("evalAnswer").value
+
+let hasAtLeastOneAnswer = answers.some(a => a && a.trim() !== "")
+
+if(!hasAtLeastOneAnswer){
+document.getElementById("summaryResult").innerHTML =
+"<div class='alert alert-warning'>Please answer at least one question before ending the interview.</div>"
+return
+}
+
+await generateInterviewSummary()
+}
+
+
+
+function toggleVoice() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+        alert("Speech recognition is not supported in this browser. Please use Google Chrome.");
+        return;
+    }
+
+    const micBtn = document.getElementById("voiceBtn");
+
+    if (!isRecording) {
+        recognition = new SpeechRecognition();
+
+        // IMPORTANT SETTINGS
+        recognition.lang = "en-US";
+        recognition.continuous = false;      // stop automatically after one speech
+        recognition.interimResults = false;  // only final result, no repeated partials
+        recognition.maxAlternatives = 1;
+
+        micBtn.innerHTML = "❌ Stop Speaking";
+        micBtn.classList.remove("btn-secondary");
+        micBtn.classList.add("btn-dark");
+
+        isRecording = true;
+
+        recognition.onstart = function () {
+            console.log("Voice recognition started...");
+        };
+
+        recognition.onresult = function (event) {
+    let transcript = event.results[0][0].transcript.trim();
+
+    // Small cleanup for common speech mistakes in demo
+    transcript = transcript
+        .replace(/\bfriend\b/gi, "Spring Boot")
+        .replace(/\bfrank\b/gi, "Spring")
+        .replace(/\bboots\b/gi, "Boot")
+        .replace(/\bja java\b/gi, "Java")
+        .replace(/\bjava java\b/gi, "Java")
+        .replace(/\bdeveloper developer\b/gi, "Developer")
+        .replace(/\bmicro services\b/gi, "Microservices")
+        .replace(/\bspring boots\b/gi, "Spring Boot");
+
+    const answerBox = document.getElementById("evalAnswer");
+
+    if (answerBox.value.trim() !== "") {
+        answerBox.value += " " + transcript;
+    } else {
+        answerBox.value = transcript;
+    }
+};
+
+        recognition.onerror = function (event) {
+            console.error("Speech recognition error:", event.error);
+
+            if (event.error === "not-allowed") {
+                alert("Microphone permission denied. Please allow microphone access.");
+            } else if (event.error === "no-speech") {
+                alert("No speech detected. Please try again.");
+            } else {
+                alert("Speech recognition error: " + event.error);
+            }
+
+            resetVoiceButton();
+        };
+
+        recognition.onend = function () {
+            console.log("Voice recognition ended.");
+            resetVoiceButton();
+        };
+
+        recognition.start();
+
+    } else {
+        if (recognition) {
+            recognition.stop();
+        }
+        resetVoiceButton();
+    }
+}
+
+function resetVoiceButton() {
+    const micBtn = document.getElementById("voiceBtn");
+    micBtn.innerHTML = "🎤 Speak Answer";
+    micBtn.classList.remove("btn-dark");
+    micBtn.classList.add("btn-secondary");
+    isRecording = false;
+}
+
+
+    async function generateInterviewSummary(){
+
+if(questionsList.length === 0){
+document.getElementById("summaryResult").innerHTML =
+"<div class='alert alert-warning'>Please generate interview questions first.</div>"
+return
+}
+
+let questions = questionsList.map(q => q.question)
+
+document.getElementById("summaryLoader").style.display = "block"
+document.getElementById("summaryResult").innerHTML = ""
+
+let response = await fetch("/ai/interview-summary", {
+method: "POST",
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({
+questions: questions,
+answers: answers
+})
+})
+
+let data = await response.text()
+
+data = data.replace(/```json/g,"").replace(/```/g,"")
+
+document.getElementById("summaryLoader").style.display = "none"
+
+document.getElementById("summaryResult").innerHTML = marked.parse(data)
+}
+
+
+
+async function generatePlan() {
+
+    let targetRole = document.getElementById("targetRole").value;
+    let targetCompany = document.getElementById("targetCompany").value;
+    let experience = document.getElementById("careerExperience").value;
+    let techStack = document.getElementById("careerTechStack").value;
+
+    document.getElementById("planLoader").style.display = "block";
+    document.getElementById("planResult").innerHTML = "";
+
+    if (!targetRole || targetRole.trim() === "") {
+    document.getElementById("planResult").innerHTML =
+        "<div class='alert alert-warning'>Please enter target role.</div>";
+    return;
+}
+
+    try {
+        let response = await fetch("/ai/career-plan", {
+            method: "POST",
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                experience: experience,
+                targetRole: targetRole,
+                targetCompany: targetCompany,
+                techStack: techStack
+            })
+        });
+
+        let data = await response.text();
+
+        document.getElementById("planLoader").style.display = "none";
+
+        // Remove markdown code block if present
+        data = data.replace(/```json/g, "").replace(/```/g, "").trim();
+
+        let html = "";
+
+        // Optional intro text if backend sends plain text before JSON
+        let jsonStart = data.indexOf("{");
+        let introText = "";
+        let jsonText = data;
+
+        if (jsonStart > 0) {
+            introText = data.substring(0, jsonStart).trim();
+            jsonText = data.substring(jsonStart).trim();
+        }
+
+        if (introText) {
+            html += `<div class="alert alert-info mb-3">${introText}</div>`;
+        }
+
+        try {
+            const planJson = JSON.parse(jsonText);
+
+            const sectionTitles = {
+    week1: "Week 1",
+    week2: "Week 2",
+    week3: "Week 3",
+    week4: "Week 4",
+    extraDays: "Final 2 Days"
+};
+
+Object.keys(sectionTitles).forEach(sectionKey => {
+    if (planJson[sectionKey] && Array.isArray(planJson[sectionKey])) {
+        html += `
+            <div class="card mb-3 shadow-sm">
+                <div class="card-header bg-warning fw-bold">
+                    ${sectionTitles[sectionKey]}
+                </div>
+                <div class="card-body">
+                    <ul class="mb-0">
+        `;
+
+        planJson[sectionKey].forEach(day => {
+            html += `<li class="mb-2">${day}</li>`;
+        });
+
+        html += `
+                    </ul>
+                </div>
+            </div>
+        `;
+    }
+});
+
+            document.getElementById("planResult").innerHTML = html;
+
+        } catch (jsonError) {
+            // If not valid JSON, show plain formatted text
+            document.getElementById("planResult").innerHTML =
+                `<pre style="white-space: pre-wrap;">${data}</pre>`;
+        }
+
+    } catch (error) {
+        document.getElementById("planLoader").style.display = "none";
+        document.getElementById("planResult").innerHTML =
+            `<div class="alert alert-danger">Failed to generate career plan. Please try again.</div>`;
+        console.error(error);
+    }
+}
+
+
+</script>
+
+</body>
+</html>
